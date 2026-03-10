@@ -1,5 +1,6 @@
 import geopandas as gpd
 import folium
+import folium.plugins
 from shapely.geometry import Polygon
 import requests
 import json
@@ -28,7 +29,11 @@ def main():
     ).add_to(m)
 
     districts(m)
+    lines(m)
+    stations(m)
 
+    #Add location request
+    folium.plugins.LocateControl(auto_start=False).add_to(m)
 
     #Add layer control
     folium.LayerControl().add_to(m)
@@ -43,7 +48,7 @@ def districts(m):
     # read amsterdam distrcits data
     district_data = gpd.read_file(
         "https://maps.amsterdam.nl/open_geodata/geojson_lnglat.php?KAARTLAAG=INDELING_BUURT&THEMA=gebiedsindeling"
-    )
+        )
 
     #Group subdivided district data
     Stadsdeel = district_data.dissolve(by='Stadsdeel')
@@ -61,9 +66,9 @@ def districts(m):
         mask_gdf,
         name="Map Mask",
         style_function=lambda x: {
-            'fillColor': '#333333',  # Hex code for dark gray
-            'color': 'black',         # No border on the mask itself
-            'fillOpacity': 0.6       # Adjust for darker/lighter masking
+            'fillColor': '#333333',  
+            'color': 'black',        
+            'fillOpacity': 0.6  
         },
         control=False # Keeps it from being toggled off in the layer control
     ).add_to(m)
@@ -77,13 +82,13 @@ def districts(m):
         style_function=lambda x: {
             'fillColor': 'transparent',
             'color': 'black',
-            'weight': 2
+            'weight': 1
         },
         tooltip=folium.GeoJsonTooltip(
             fields = ['Stadsdeel'],
             aliases=['District:'],
         ),
-        show=False
+        show=True
     ).add_to(m)
 
     # 2. Areas
@@ -94,12 +99,13 @@ def districts(m):
         style_function=lambda x: {
             'fillColor': 'transparent',
             'color': 'black',
-            'weight': 2
+            'weight': 1
         },
         tooltip=folium.GeoJsonTooltip(
             fields = ['Gebied'],
             aliases=['Area:'],
         ),
+        show = False
     ).add_to(m)
 
     #3. Neighborhoods
@@ -110,7 +116,7 @@ def districts(m):
         style_function=lambda x: {
             'fillColor': 'transparent',
             'color': 'black',
-            'weight': 2
+            'weight': 1
         },
         tooltip=folium.GeoJsonTooltip(
             fields = ['Wijk'],
@@ -118,6 +124,96 @@ def districts(m):
         ),
         show=False
     ).add_to(m) 
+
+def lines(m):
+    line_Data = gpd.read_file(
+        "https://maps.amsterdam.nl/open_geodata/geojson_lnglat.php?KAARTLAAG=TRAMMETRO_LIJNEN_2025&THEMA=trammetro"
+        )
+
+    #Group tram and metro data
+    tram = line_Data[line_Data['Modaliteit']=='Tram']
+    metro = line_Data[line_Data['Modaliteit']=='Metro']
+
+    folium.GeoJson(
+        tram,
+        name="Tram Lines",
+        style_function=lambda feature: {
+        'color': '#FF0000',
+        'weight': 3,         
+        'opacity': 1
+        },
+        # 'Lijn' usually contains the line number (e.g., 50, 51, 52)
+        tooltip=folium.GeoJsonTooltip(fields=['Lijn'], aliases=['Tram Line:'])
+    ).add_to(m)
+
+    folium.GeoJson(
+        metro,
+        name="Metro Lines",
+        style_function=lambda feature: {
+        'color': "#0022FF",  
+        'weight': 3,         
+        'opacity': 1
+        },
+        tooltip=folium.GeoJsonTooltip(fields=['Lijn'], aliases=['Metro Line:'])
+    ).add_to(m)
+
+def stations(m):
+
+    station_data = gpd.read_file("https://maps.amsterdam.nl/open_geodata/geojson_lnglat.php?KAARTLAAG=TRAMMETRO_PUNTEN_2025&THEMA=trammetro")
+    metro = station_data[station_data['Modaliteit'] == 'Metro']
+    tram = station_data[station_data['Modaliteit'] == 'Tram']
+
+
+    # plop hiding zones
+    station_meter = station_data.to_crs(epsg=28992)
+    station_buffers = station_meter.copy()
+    station_buffers.geometry = station_buffers.geometry.buffer(250)
+    station_buffers = station_buffers.to_crs(epsg=4326)
+
+    folium.GeoJson(
+        station_buffers,
+        name="Hiding Zones",
+        style_function=lambda feature: {
+            'fillColor': "#A0A0A0", 
+            'color': '#A0A0A0',
+            'weight': 0.5,              
+            'fillOpacity': 0.3     
+        },
+        show=False # Set to True if you want it on by default
+    ).add_to(m)
+
+    #plop icon of tram stations
+    folium.GeoJson(
+        tram,
+        name = "Tram Stations",
+        marker=folium.Marker(
+            icon=folium.Icon(
+                color ='red',
+                icon='train-tram', 
+                prefix='fa',)
+        ),
+        tooltip= folium.GeoJsonTooltip(fields=['Naam'], aliases=['']),
+        show =False
+    ).add_to(m)
+
+        #plop metro stations
+    folium.GeoJson(
+        metro,
+        name = "Metro Stations",
+        marker=folium.Marker(
+            icon=folium.Icon(
+                color ='darkblue',
+                icon='subway', 
+                prefix='fa',)
+        ),
+        tooltip= folium.GeoJsonTooltip(fields=['Naam'], aliases=['']),
+        show =False
+    ).add_to(m)
+
+
+
+
+    
 
 
 if __name__ == "__main__":
